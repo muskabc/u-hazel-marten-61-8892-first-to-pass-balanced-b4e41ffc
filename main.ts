@@ -14,8 +14,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const INPUT_DIR = "/input";
-const OUTPUT_DIR = "/output";
+// The grader mounts the case at /input and /output and also names those
+// directories in MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR; the local
+// process driver mounts nothing and passes its own directories through
+// the same variables. Honour the variables, falling back to the
+// mounted paths when they are unset, so both drivers run the same code.
+const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR || "/input";
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 
 const LF = 10;
 const OPEN_PAREN = 40; // (
@@ -26,7 +31,11 @@ const OPEN_BRACE = 123; // {
 const CLOSE_BRACE = 125; // }
 
 function main() {
-  const names = fs.readdirSync(INPUT_DIR);
+  // The brief puts exactly one .in file in the input directory.
+  // Sorting keeps the choice deterministic (the same bytes on both
+  // graded runs) even if anything else ever sits beside it, since
+  // directory order itself is not guaranteed.
+  const names = fs.readdirSync(INPUT_DIR).sort();
   let inputName = null;
   for (const name of names) {
     if (name.endsWith(".in")) {
@@ -94,6 +103,15 @@ function main() {
       depth--;
     }
     // Every other byte is ignored.
+  }
+
+  // The brief promises a trailing LF, so every line is answered inside
+  // the loop. If a file ever lacked it, the final partial line would
+  // otherwise be dropped silently; answer it too. An empty file has
+  // no lines and a file ending in LF has no partial line, so neither
+  // gains an answer here.
+  if (data.length > 0 && data[data.length - 1] !== LF) {
+    answers.push(lineOk && depth === 0 ? "true\n" : "false\n");
   }
 
   const outputName = inputName.slice(0, -".in".length) + ".out";
